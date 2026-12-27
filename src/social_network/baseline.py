@@ -3,30 +3,29 @@
 from .network import Edge
 
 
-def visit(user: int, edges: list[Edge], group: list[int]) -> None:
-    """Recursively scan the edge list for unvisited neighbors."""
-    for left, right in edges:
-        if user == left and right not in group:
-            group.append(right)
-            visit(right, edges, group)
-        if user == right and left not in group:
-            group.append(left)
-            visit(left, edges, group)
-
-
 def components(edges: list[Edge]) -> list[list[int]]:
-    """Collect connected components in discovery order."""
-    users: list[int] = []
-    for pair in edges:
-        for user in pair:
-            if user not in users:
-                users.append(user)
-    assigned: list[int] = []
+    """Scan all edges for each user, using an explicit traversal stack."""
+    seen: set[int] = set()
     groups = []
-    for user in users:
-        if user not in assigned:
-            group = [user]
-            visit(user, edges, group)
+    for pair in edges:
+        for start in pair:
+            if start in seen:
+                continue
+            seen.add(start)
+            pending = [start]
+            group = []
+            while pending:
+                user = pending.pop()
+                group.append(user)
+                for left, right in edges:
+                    if left == user:
+                        neighbor = right
+                    elif right == user:
+                        neighbor = left
+                    else:
+                        continue
+                    if neighbor not in seen:
+                        seen.add(neighbor)
+                        pending.append(neighbor)
             groups.append(group)
-            assigned.extend(group)
     return groups

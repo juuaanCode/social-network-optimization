@@ -1,19 +1,18 @@
 """Command-line interface for both connectivity algorithms."""
 
 import argparse
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from . import baseline, union_find
-from .network import plan, read_network
+from .network import open_network, plan, read_network
 
 
 def main(argv: list[str] | None = None) -> None:
     """Print proposed edges and optionally save them for reuse."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("network", type=Path, help="network file with two counts")
-    parser.add_argument(
-        "--target", type=float, required=True, help="percentage from 0 to 100"
-    )
+    parser.add_argument("--target", required=True, help="percentage from 0 to 100")
     parser.add_argument(
         "--algorithm",
         choices=("baseline", "optimized"),
@@ -27,10 +26,18 @@ def main(argv: list[str] | None = None) -> None:
         "--output", type=Path, help="save proposed pairs without a header"
     )
     args = parser.parse_args(argv)
-    algorithm = baseline if args.algorithm == "baseline" else union_find
     try:
-        edges, users = read_network(args.network, args.extra_edges)
-        pairs = plan(algorithm.components(edges), args.target, users)
+        try:
+            target = Decimal(args.target)
+        except InvalidOperation as error:
+            raise ValueError("Expected a numeric target") from error
+        if args.algorithm == "baseline":
+            edges, users = read_network(args.network, args.extra_edges)
+            groups = baseline.components(edges)
+        else:
+            with open_network(args.network, args.extra_edges) as (stream, users):
+                groups = union_find.components(stream)
+        pairs = plan(groups, target, users)
         if args.output:
             if args.output.exists() and any(
                 args.output.samefile(path)

@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from itertools import combinations
+from random import Random
 
 import pytest
 
@@ -160,3 +161,58 @@ def test_output_cannot_replace_input(tmp_path):
     with pytest.raises(SystemExit):
         main([str(path), "--target", "85", "--output", str(path)])
     assert path.read_text() == data
+
+
+@pytest.mark.parametrize("algorithm", ["baseline", "optimized"])
+def test_unnamed_users(tmp_path, capsys, algorithm):
+    path = tmp_path / "network"
+    args = [str(path), "--algorithm", algorithm, "--target"]
+    path.write_text("0\n0\n")
+    main([*args, "100"])
+    path.write_text("4\n0\n")
+    main([*args, "25"])
+    path.write_text("4\n1\n90 20\n")
+    main([*args, "50"])
+    assert capsys.readouterr().out.count("needed: 0") == 3
+    with pytest.raises(SystemExit):
+        main([*args, "50.00000000000000001"])
+    assert "2 isolated users have no IDs" in capsys.readouterr().err
+    extra = tmp_path / "named"
+    extra.write_text("77 77\n3 3\n")
+    main([*args, "100", "--extra-edges", str(extra)])
+    assert "20 <-> 3\n3 <-> 77" in capsys.readouterr().out
+
+
+def test_excess_ids():
+    with pytest.raises(ValueError, match="More distinct"):
+        plan([[1, 2]], 0, 1)
+
+
+def test_decimal_boundary():
+    groups = [
+        list(range(29)),
+        list(range(29, 58)),
+        list(range(58, 87)),
+        list(range(87, 100)),
+    ]
+    assert plan(groups, 29, 100) == []
+
+
+def test_long_path():
+    edges = [(i, i + 1) for i in range(1500)]
+    assert baseline.components(edges) == [list(range(1501))]
+
+
+def test_seeded_graphs():
+    rng = Random(2026)
+    for _ in range(100):
+        ids = rng.sample(range(10000), rng.randint(1, 20))
+        edges = [(i, i) for i in ids]
+        edges.extend(tuple(rng.choices(ids, k=2)) for _ in range(rng.randrange(30)))
+        target = rng.randrange(101)
+        expected = select(baseline, edges, target)
+        rng.shuffle(edges)
+        assert select(union_find, edges, target) == expected
+        sizes = sorted(map(len, partition(edges)), reverse=True)
+        assert sum(sizes[: len(expected)]) * 100 < target * len(ids) or not expected
+        assert max(map(len, partition(edges + expected))) * 100 >= target * len(ids)

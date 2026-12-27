@@ -1,7 +1,13 @@
 """Read network files and plan connections between components."""
 
 import itertools
+import math
+from collections.abc import Iterator
+from contextlib import contextmanager
+from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
+from typing import TextIO
 
 type Edge = tuple[int, int]
 
@@ -15,36 +21,65 @@ def parse_edge(line: str) -> Edge:
         raise ValueError(f"Expected two integer user IDs, got {line!r}") from error
 
 
-def read_network(path: Path, extra: Path | None = None) -> tuple[list[Edge], int]:
-    """Read the counted network followed by optional headerless pairs."""
-    lines = path.read_text(encoding="utf-8").splitlines()
-    try:
-        users, connections = map(int, lines[:2])
-    except ValueError as error:
-        raise ValueError("Expected integer user and connection counts") from error
-    if users < 0 or connections != len(lines) - 2:
-        raise ValueError("Invalid user count or inconsistent connection count")
-    edges = [parse_edge(line) for line in lines[2:]]
+def _edges(stream: TextIO, connections: int, extra: Path | None) -> Iterator[Edge]:
+    """Validate the base count before reading any extra edges."""
+    count = 0
+    for count, line in enumerate(stream, 1):
+        if count > connections:
+            raise ValueError("Inconsistent connection count")
+        yield parse_edge(line)
+    if count != connections:
+        raise ValueError("Inconsistent connection count")
     if extra is not None:
-        with extra.open(encoding="utf-8") as stream:
-            edges.extend(parse_edge(line) for line in stream)
-    return edges, users
+        with extra.open(encoding="utf-8") as additions:
+            for line in additions:
+                yield parse_edge(line)
 
 
-def plan(groups: list[list[int]], target: float, users: int) -> list[Edge]:
-    """Join consecutive components in descending order of size."""
-    if not 0 <= target <= 100:
+@contextmanager
+def open_network(
+    path: Path, extra: Path | None = None
+) -> Iterator[tuple[Iterator[Edge], int]]:
+    """Consume the edge iterator inside the context to validate the counts."""
+    with path.open(encoding="utf-8") as stream:
+        try:
+            users = int(stream.readline())
+            connections = int(stream.readline())
+        except ValueError as error:
+            raise ValueError("Expected integer user and connection counts") from error
+        if users < 0 or connections < 0:
+            raise ValueError("Counts must be nonnegative")
+        yield _edges(stream, connections, extra), users
+
+
+def read_network(path: Path, extra: Path | None = None) -> tuple[list[Edge], int]:
+    """Materialize the edge list for repeated traversal."""
+    with open_network(path, extra) as (edges, users):
+        return list(edges), users
+
+
+def plan(groups: list[list[int]], target: float | Decimal, users: int) -> list[Edge]:
+    """Join the shortest prefix of largest components that covers the target."""
+    percentage = Decimal(str(target))
+    if not percentage.is_finite() or not 0 <= percentage <= 100:
         raise ValueError("Target must be a percentage between 0 and 100")
-    if not groups or users <= 0:
-        raise ValueError("Planning requires a nonempty network")
-    ordered = sorted(groups, key=len, reverse=True)
+    known = sum(map(len, groups))
+    if known > users:
+        raise ValueError("More distinct user IDs than declared users")
+    required = math.ceil(Fraction(percentage) * users / 100)
+    if required <= 1:
+        return []
+    if required > known:
+        raise ValueError(
+            f"Cannot propose connections: {users - known} isolated users have no IDs in the input"
+        )
+
+    ordered = sorted(groups, key=lambda group: (-len(group), min(group)))
     covered = len(ordered[0])
     pairs = []
     for previous, current in itertools.pairwise(ordered):
-        if covered / users * 100 >= target:
+        if covered >= required:
             break
-        pairs.append((previous[0], current[0]))
+        pairs.append((min(previous), min(current)))
         covered += len(current)
-    if covered / users * 100 < target:
-        raise ValueError("Cannot reach the target with the available user IDs")
     return pairs
