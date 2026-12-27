@@ -1,5 +1,6 @@
 # Juan González Arranz - T1 - ANALISIS DE CARALIBRO
 import time
+from validation import validate_header, validate_target
 
 def lectura_ficheros(ruta_principal, ruta_extra):
     # ENT: Las rutas de los ficheros de datos.
@@ -7,7 +8,7 @@ def lectura_ficheros(ruta_principal, ruta_extra):
     cadenas_conexiones = []
     with open(ruta_principal) as fichero: 
         cadenas_conexiones = fichero.readlines()
-    num_usuarios = int(cadenas_conexiones[0][:-1])
+    num_usuarios = validate_header(cadenas_conexiones)
 
     #Creacion de la estructura red
     red = []
@@ -61,6 +62,7 @@ def uber_amigos(usuario, red, grumo):
 def ordenacion_seleccion(grus, porcentaje, num_usuarios):
     # ENT: La lista de grumos, el porcentaje que buscamos en el grumo más grande y el número total de usuarios.
     # SAL: La lista de grumos ordenada y el índice del último grumo a combinar.
+    validate_target(porcentaje)
     grus.sort(reverse=True,key=len)  #Ordenamos según la cantidad de elementos que tengan, de mayor a menor
     ultimo_grumo = 0
     tamano_acumulado = len(grus[0])
