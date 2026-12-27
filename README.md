@@ -60,3 +60,34 @@ Joining the shortest sufficient prefix in a chain therefore uses the fewest
 edges. Ties favor the smallest user ID, which also serves as the endpoint.
 The optimized algorithm streams the pairs and groups users by their final
 roots. The baseline keeps the pairs for repeated scans.
+
+## Connectivity benchmarks
+
+See the [measured results and speedup chart](benchmarks/results.md).
+On Linux, after the editable install above, run from the repository root
+to regenerate both or pass specific files for a smaller comparison.
+
+```bash
+python benchmarks/run.py --seed 42 --repeat 3 --timeout 20 > benchmarks/results.md
+python benchmarks/run.py testfiles/test100.txt testfiles/test1000.txt
+```
+
+The defaults above use the supplied 100, 1,000, 5,000 and 2,000,000-user
+graphs in file order. The seed fixes Python's hash seed. No edges are
+generated or shuffled. An untimed pass counts parsed pairs and validates
+the header, which may warm the filesystem cache. User counts come from
+the header. The largest file contains 1,990,898 pairs including its final
+line without a newline.
+
+Each run starts a fresh process. Both implementations first read and
+materialize the same pairs, then compute components. Wall times exclude
+interpreter startup, planning and output. Peak resident memory covers
+the whole worker, including Python and the edge list. The optimized CLI
+normally streams edges, so these figures describe the common list input.
+The recorded Cloud machine had a two-CPU quota and 8 GiB memory limit.
+
+The timeout covers the whole worker in seconds. A timeout skips remaining
+repeats for that algorithm on that file. Only complete sets of at least
+three runs contribute medians. Bars show baseline median component time
+divided by Union-Find median component time, scaled to the largest ratio.
+Small timings are sensitive to scheduling and machine load.
