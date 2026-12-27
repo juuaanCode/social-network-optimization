@@ -1,18 +1,31 @@
 # The Social Network
-[![es](https://img.shields.io/badge/lang-es-red.svg)](/README-ES.md)
 
-This repository holds a two-part homework assignment from the subject _Estructuras de Datos y Algoritmos_ (Data Structures and Algorithms) of Computer Science at the University of Valladolid. The main purpose was to find out how efficient data structures could heavily improve performance.
+What is the smallest number of new friendships needed to put a target
+percentage of users in one connected component? Each friendship is an
+undirected edge. Users belong to the same component if a path connects them.
 
-Its design is based on a _social network_, in the sense that there are multiple users, with multiple (bidirectional) connections with each other. The objective of this program is to identify connected components, which are groups of users connected (directly, or via another user) with each other. The following image shows 15 users forming 4 connected components:
+Juan González Arranz developed this project as a two-part assignment for
+_Estructuras de Datos y Algoritmos_ (Data Structures and Algorithms) in
+Computer Science at the University of Valladolid.
 
-![Connected components](/readme-files/grumos1.jpg "Connected components")
+## Worked example
 
-The social network tries to keep users as connected as possible with the rest of the platform. In other words, we are looking to have as many users as possible on the same connected component.
-With this in mind, the program takes in a percentage marking how many users you want to be on the largest connected component, and calculates the least amount of connections needed to make it.
+![Four components of sizes 6, 4, 3 and 2](readme-files/connected-components.jpg)
 
-The picture below shows the example of the previous image when the percentage is fixed at 85%. The 3 biggest connected components are joined, making the largest connected component hold 87% of the users.
+*Figure 1. The 15 users form four components. The largest contains user 3.*
 
-![Connected components 2](/readme-files/grumos2.jpg "Connected components 2")
+An 85% target requires rounding 12.75 up to 13 users. One new edge can
+join at most 6 + 4 = 10 users. Two suffice because 6 + 4 + 3 = 13,
+or about 86.7% of the network.
+
+![New edges from 32 to 43 and from 3 to 18](readme-files/joined-components.jpg)
+
+*Figure 2. The red edges join the three largest components. Users 11 and
+21 remain separate from the other 13.*
+
+The drawing shows one optimal solution. The CLI uses the smallest ID in
+each component and joins them in order, so it proposes `3 6` and `6 10`
+for the same graph.
 
 ## Run the program
 
@@ -41,6 +54,15 @@ Only `--output` writes a file. It replaces its contents with one pair per
 line, without a header, ready for `--extra-edges`. An empty result produces
 an empty file.
 
+Reusing the generated file in the second CLI call should leave zero
+connections to add. To run the regression and style checks:
+
+```bash
+python -m pytest
+python -m ruff check .
+python -m ruff format --check .
+```
+
 ## Connectivity and isolated users
 
 IDs can be sparse. The header gives no ID range, so a user absent from
@@ -58,12 +80,35 @@ With k new edges, one connected component can contain at most k + 1
 original components. The largest k + 1 give the greatest possible coverage.
 Joining the shortest sufficient prefix in a chain therefore uses the fewest
 edges. Ties favor the smallest user ID, which also serves as the endpoint.
-The optimized algorithm streams the pairs and groups users by their final
-roots. The baseline keeps the pairs for repeated scans.
+
+## Algorithm costs
+
+Let V count distinct IDs in the input, E count all pairs including extra
+edges and duplicates, and C count components with known IDs. Assume
+constant-time integer operations and average constant-time hash lookups.
+
+- **Baseline.** An explicit stack drives a depth-first traversal. Each
+  user enters the stack once, but finding its neighbors scans all E pairs.
+  Including the outer scan, traversal takes O(E + VE) time and O(V + E)
+  space including the stored pairs.
+- **Union-Find.** Each pair joins two sets by attaching the smaller tree
+  to the larger. Root lookups compress paths. A final pass groups IDs by
+  root in a dictionary. Together these take O((V + E) α(V)) amortized
+  time, where α is the slowly growing inverse Ackermann function.
+  Streaming the pairs keeps CLI space at O(V).
+- **Shared planning.** Add O(V + C log C) time and O(C) space to either
+  method. Finding component minima scans V IDs, sorting orders C groups,
+  and building the chain visits each selected group at most twice.
 
 ## Connectivity benchmarks
 
 See the [measured results and speedup chart](benchmarks/results.md).
+On 100 users, Union-Find saved just 0.1354 ms of component time. On 5,000
+users, the median fell from 671.45 ms to 4.79 ms (about 140×), while both
+workers peaked at 13.9 MiB. On two million users, Union-Find took 6.58 s
+for components and peaked at 532.2 MiB. The baseline timed out on its
+first attempt, so there is no speedup estimate for that graph.
+
 On Linux, after the editable install above, run from the repository root
 to regenerate both or pass specific files for a smaller comparison.
 
