@@ -1,5 +1,6 @@
 """Disjoint-set implementation by Juan González Arranz."""
 
+from collections.abc import Iterable
 from typing import Self
 
 from .network import Edge
@@ -29,22 +30,16 @@ class User:
         return left
 
 
-def components(edges: list[Edge]) -> list[list[int]]:
+def components(edges: Iterable[Edge]) -> list[list[int]]:
     """Group user IDs by their final representative."""
     users: dict[int, User] = {}
-    results = []
     for left, right in edges:
         for identifier in (left, right):
             if identifier not in users:
                 users[identifier] = User()
-        results.append(users[left].union(users[right]))
+        users[left].union(users[right])
 
-    roots: list[User] = []
-    for result in results:
-        root = result.find()
-        if root not in roots:
-            roots.append(root)
-    groups: dict[User, list[int]] = {root: [] for root in roots}
+    groups: dict[User, list[int]] = {}
     for identifier, user in users.items():
-        groups[user.find()].append(identifier)
+        groups.setdefault(user.find(), []).append(identifier)
     return list(groups.values())

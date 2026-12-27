@@ -34,9 +34,29 @@ The first two lines of a [network file](testfiles/) give the user count and
 connection count, respectively. Each remaining line contains two integer user
 IDs separated by whitespace. The required target is a percentage from 0 to 100.
 
-The default `--algorithm optimized` uses Union-Find. The recursive `baseline`
+The default `--algorithm optimized` uses Union-Find. The iterative `baseline`
 scans the edge list for each user and is intended for small graphs.
 Both print the number of proposed connections and their endpoints.
 Only `--output` writes a file. It replaces its contents with one pair per
 line, without a header, ready for `--extra-edges`. An empty result produces
 an empty file.
+
+## Connectivity and isolated users
+
+IDs can be sparse. The header gives no ID range, so a user absent from
+all pairs counts as an isolated user whose ID is unknown. To name an
+isolated user, include a self-loop such as `77 77` in the connection count
+and rows, or supply it in the extra file. Extra pairs can identify previously
+unnamed users. The total number of distinct IDs cannot exceed the header count.
+
+The program rounds the requested percentage of users up to a whole user.
+An empty network requires zero connections. For a nonempty network even
+an unnamed singleton covers a one-user target. If a larger target requires
+unnamed users, the program reports the missing IDs instead of guessing them.
+
+With k new edges, one connected component can contain at most k + 1
+original components. The largest k + 1 give the greatest possible coverage.
+Joining the shortest sufficient prefix in a chain therefore uses the fewest
+edges. Ties favor the smallest user ID, which also serves as the endpoint.
+The optimized algorithm streams the pairs and groups users by their final
+roots. The baseline keeps the pairs for repeated scans.
