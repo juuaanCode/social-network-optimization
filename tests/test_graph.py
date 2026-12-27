@@ -1,15 +1,16 @@
-"""Both scripts read two counts then integer pairs. Extra files contain pairs only."""
+"""Both algorithms read two counts then integer pairs. Extra files contain pairs only."""
 
 from collections import defaultdict
 from itertools import combinations
 
 import pytest
 
-import optimized
-import original_unoptimized as baseline
+from social_network import baseline, union_find
+from social_network.__main__ import main
+from social_network.network import plan, read_network
 
 
-@pytest.fixture(params=[baseline, optimized])
+@pytest.fixture(params=[baseline, union_find])
 def script(request):
     return request.param
 
@@ -37,22 +38,11 @@ def partition(edges):
 def select(script, edges, target):
     expected = partition(edges)
     count = sum(map(len, expected))
-    if script is baseline:
-        groups = script.crear_grumos(edges, script.crear_usr(edges))
-        assert set(map(frozenset, groups)) == expected
-        return script.ordenacion_seleccion(groups, target, count)
-
-    network = script.Grumos(edges, count)
-    groups = network.getListaGrumos()
-    # Each stored union result corresponds to one input pair.
-    members = defaultdict(set)
-    for pair, user in zip(edges, network.usuarios, strict=True):
-        members[user.buscar()].update(pair)
-    assert set(map(frozenset, members.values())) == expected
+    groups = script.components(edges)
+    assert set(map(frozenset, groups)) == expected
     assert len(groups) == len(expected)
-    assert set(groups) == set(members)
-    assert all(root.tamano == len(members[root]) for root in groups)
-    return groups, script.ordenacion_seleccion(groups, target, count)
+    assert sum(map(len, groups)) == count
+    return plan(groups, target, count)
 
 
 GRAPH = [(7, 9), (50, 60), (60, 70), (101, 101), (2, 4), (4, 6), (6, 8)]
@@ -62,6 +52,7 @@ GRAPH = [(7, 9), (50, 60), (60, 70), (101, 101), (2, 4), (4, 6), (6, 8)]
     "edges,target,minimum",
     [
         (GRAPH, 85, 2),
+        (GRAPH, 100, 3),
         (GRAPH, 40, 0),
         (GRAPH, 0, 0),
         ([(1, 2), (3, 2)], 100, 0),
@@ -70,9 +61,7 @@ GRAPH = [(7, 9), (50, 60), (60, 70), (101, 101), (2, 4), (4, 6), (6, 8)]
     ],
 )
 def test_minimum_plan(script, edges, target, minimum):
-    groups, last = select(script, edges, target)
-    pairs = script.nuevas_relaciones(groups, last)
-    extra = [tuple(int(str(user)) for user in pair) for pair in pairs]
+    extra = select(script, edges, target)
     assert len(extra) == minimum
     vertices = set().union(*partition(edges))
     assert all(a in vertices and b in vertices for a, b in extra)
@@ -88,8 +77,7 @@ def test_minimum_plan(script, edges, target, minimum):
 
 
 def test_full_coverage_includes_singleton(script):
-    _, last = select(script, GRAPH, 100)
-    assert last == 3
+    assert len(select(script, GRAPH, 100)) == 3
 
 
 def test_extra_file_round_trip(script, tmp_path, monkeypatch, capsys):
@@ -98,9 +86,14 @@ def test_extra_file_round_trip(script, tmp_path, monkeypatch, capsys):
     network.write_text("10\n7\n" + "\n".join(f"{a} {b}" for a, b in GRAPH))
 
     def run(extra):
-        answers = iter([str(network), extra, "85"])
-        monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
-        script.main()
+        args = [str(network), "--target", "85"]
+        if script is baseline:
+            args.extend(["--algorithm", "baseline"])
+        if extra:
+            args.extend(["--extra-edges", extra])
+        else:
+            args.extend(["--output", "extra.txt"])
+        main(args)
         return capsys.readouterr().out
 
     output = run("")
@@ -110,33 +103,60 @@ def test_extra_file_round_trip(script, tmp_path, monkeypatch, capsys):
     for row in rows:
         a, b = row.split()
         assert f"{a} <-> {b}" in output
-    edges, count = script.lectura_ficheros(network, saved)
+    edges, count = read_network(network, saved)
     assert count == 10
-    assert edges == [list(pair) for pair in GRAPH] + [
-        list(map(int, row.split())) for row in rows
-    ]
+    assert edges == GRAPH + [tuple(map(int, row.split())) for row in rows]
     assert max(map(len, partition(edges))) == 9
     assert "<->" not in run(str(saved))
 
 
 @pytest.mark.parametrize("count", [0, 4])
-def test_zero_edge_input(script, tmp_path, count):
+def test_zero_edge_input(tmp_path, count):
     path = tmp_path / "empty.txt"
     path.write_text(f"{count}\n0\n")
-    assert script.lectura_ficheros(path, "") == ([], count)
+    assert read_network(path) == ([], count)
 
 
 @pytest.mark.parametrize(
     "data", ["", "2", "x\n0", "2\nx", "-1\n0", "2\n-1", "2\n1", "2\n0\n1 2"]
 )
-def test_invalid_header(script, tmp_path, data):
+def test_invalid_header(tmp_path, data):
     path = tmp_path / "invalid.txt"
     path.write_text(data)
     with pytest.raises(ValueError):
-        script.lectura_ficheros(path, "")
+        read_network(path)
 
 
 @pytest.mark.parametrize("target", [-1, 101, float("nan"), float("inf"), float("-inf")])
 def test_invalid_percentage(script, target):
     with pytest.raises(ValueError):
         select(script, GRAPH, target)
+
+
+@pytest.mark.parametrize(
+    "args", [[], ["--target", "nan"], ["--target", "85", "--algorithm", "unknown"]]
+)
+def test_cli_usage_errors(tmp_path, args, capsys):
+    path = tmp_path / "network"
+    path.write_text("2\n1\n1 2\n")
+    with pytest.raises(SystemExit) as error:
+        main([str(path), *args])
+    assert error.value.code == 2
+    assert "error:" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("row", ["1", "1 2 3", "x 2"])
+def test_invalid_pair(tmp_path, row):
+    path = tmp_path / "network"
+    path.write_text(f"2\n1\n{row}\n")
+    with pytest.raises(ValueError, match="two integer"):
+        read_network(path)
+
+
+def test_output_cannot_replace_input(tmp_path):
+    path = tmp_path / "network"
+    data = "2\n1\n1 2\n"
+    path.write_text(data)
+    with pytest.raises(SystemExit):
+        main([str(path), "--target", "85", "--output", str(path)])
+    assert path.read_text() == data
