@@ -1,6 +1,7 @@
 # Juan González Arranz - T1 - ANALISIS DE CARALIBRO
 # Fichero principal
 import time
+from validation import validate_header, validate_target
 from user_optimized import *
 from grumos_optimized import *
 
@@ -9,7 +10,7 @@ def lectura_ficheros(ruta_principal, ruta_extra):
     cadenas_conexiones = []
     with open(ruta_principal) as fichero: 
         cadenas_conexiones = fichero.readlines()
-    num_usuarios = int(cadenas_conexiones[0][:-1])
+    num_usuarios = validate_header(cadenas_conexiones)
 
     #Creacion de la estructura red
     red = []
@@ -26,6 +27,7 @@ def lectura_ficheros(ruta_principal, ruta_extra):
 
 def ordenacion_seleccion(grus, porcentaje, num_usuarios):
     """Ordena la lista de grumos y devuelve el índice del último grumo a unir."""
+    validate_target(porcentaje)
     grus.sort(reverse=True,key=lambda x: x.tamano)
     ultimo_grumo = 0
     tamano_acumulado = grus[0].tamano
