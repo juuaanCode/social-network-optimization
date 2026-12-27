@@ -3,25 +3,40 @@
 
 This repository holds a two-part homework assignment from the subject _Estructuras de Datos y Algoritmos_ (Data Structures and Algorithms) of Computer Science at the University of Valladolid. The main purpose was to find out how efficient data structures could heavily improve performance.
 
-Its design is based on a _social network_, in the sense that there are multiple users, with multiple (bidirectional) connections with each other. The objective of this program is to identify _grumos_, which are groups of users connected (directly, or via another user) with each other. The following image shows 15 users forming 4 _grumos_:
+Its design is based on a _social network_, in the sense that there are multiple users, with multiple (bidirectional) connections with each other. The objective of this program is to identify connected components, which are groups of users connected (directly, or via another user) with each other. The following image shows 15 users forming 4 connected components:
 
-![Grumos](/readme-files/grumos1.jpg "Grumos")
+![Connected components](/readme-files/grumos1.jpg "Connected components")
 
-The social network tries to keep users as connected as possible with the rest of the platform. In other words, we are looking to have as many users as possible on the same _grumo_.
-With this in mind, the program takes in a percentage marking how many users you want to be on the largest _grumo_, and calculates the least amount of connections needed to make it.
+The social network tries to keep users as connected as possible with the rest of the platform. In other words, we are looking to have as many users as possible on the same connected component.
+With this in mind, the program takes in a percentage marking how many users you want to be on the largest connected component, and calculates the least amount of connections needed to make it.
 
-The picture below shows the example of the previous image when the percentage is fixed at 85%. The 3 biggest _grumos_ are joined, making the largest _grumo_ hold 87% of the users.
+The picture below shows the example of the previous image when the percentage is fixed at 85%. The 3 biggest connected components are joined, making the largest connected component hold 87% of the users.
 
-![Grumos 2](/readme-files/grumos2.jpg "Grumos 2")
+![Connected components 2](/readme-files/grumos2.jpg "Connected components 2")
 
-Some input files representing networks are located at the folder [testfiles](testfiles/).
-After its execution, the needed connections are printed via standard output and also written to a text file called `extra.txt`. For completeness and testing purposes, this file can be provided when running the program to verify the conditions are met (no new connections are needed).
+## Run the program
 
-Remember the purpose of the assignment was to learn about data structures, algorithms and their efficency. That is why at several points the program prints how much time each part has taken to compute.
+The package replaces the interactive scripts `optimized.py` and
+`original_unoptimized.py`. Use Python 3.12 or later (tested on 3.12 and 3.13).
+The algorithms use only the standard library. The development extra installs
+pytest and Ruff.
 
-There are tow implementations of this program:
-1. The first version was made using typical tools in programming: lists/arrays and associated methods (`sort`, `append`, `in`...). It is held on a single [file](original_unoptimized.py). Although able to carry out the job, the efficency was pretty bad. Trying to process the biggest networks would take too much time.
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[dev]'
+python -m social_network testfiles/test100.txt --target 85 --output extra.txt
+python -m social_network testfiles/test100.txt --target 85 --extra-edges extra.txt
+python -m social_network testfiles/test100.txt --target 85 --algorithm baseline
+```
 
-2. The second version applies knowledge of the subject to improve the program and reduce the time needed to process the network. The way of achieving this was using a [_disjoint-set_](https://en.wikipedia.org/wiki/Disjoint-set_data_structure) to represent the network and its users. After this and some other modifications, trying to process the biggest networks (2000000 connections) was possible. To run this version use the file [optimized.py](optimized.py). The rest of the files contain code to represent _grumos_ and users.
+The first two lines of a [network file](testfiles/) give the user count and
+connection count, respectively. Each remaining line contains two integer user
+IDs separated by whitespace. The required target is a percentage from 0 to 100.
 
-Part of this assignment was learning to become a better programmer, and that is why two different ways of commenting code are used. Both code and comments are written in Spanish.
+The default `--algorithm optimized` uses Union-Find. The recursive `baseline`
+scans the edge list for each user and is intended for small graphs.
+Both print the number of proposed connections and their endpoints.
+Only `--output` writes a file. It replaces its contents with one pair per
+line, without a header, ready for `--extra-edges`. An empty result produces
+an empty file.
